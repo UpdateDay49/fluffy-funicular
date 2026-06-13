@@ -14,7 +14,7 @@ app.use(express.static(path.join(__dirname, 'public')));
 
 // 1. Initialize the Postgres Pool
 const pool = new Pool({
-    connectionString: process.env.DATABASE_URL,
+    connectionString: "postgresql://neondb_owner:npg_WBj5uwQkgCA7@ep-royal-sun-atg7x328.c-9.us-east-1.aws.neon.tech/neondb?sslmode=require",
     // Pool settings (optional but good for production)
     max: 20, // max number of clients in the pool
     idleTimeoutMillis: 30000,
