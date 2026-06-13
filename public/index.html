@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Elytopia | Platform Control</title>
+    <style>
+        body {
+            background-color: #0b0c10;
+            color: #66fcf1;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            margin: 0;
+        }
+        .container {
+            background-color: #1f2833;
+            border: 1px solid #45f3ff;
+            padding: 30px;
+            border-radius: 10px;
+            box-shadow: 0 0 20px rgba(69, 252, 241, 0.15);
+            width: 100%;
+            max-width: 450px;
+        }
+        .hidden { display: none !important; }
+        input {
+            width: 100%;
+            padding: 10px;
+            margin: 10px 0;
+            background: #0b0c10;
+            border: 1px solid #c5a059;
+            color: #fff;
+            box-sizing: border-box;
+            border-radius: 4px;
+        }
+        button {
+            width: 100%;
+            padding: 12px;
+            background-color: #45fcf1;
+            color: #0b0c10;
+            border: none;
+            font-weight: bold;
+            cursor: pointer;
+            border-radius: 4px;
+            text-transform: uppercase;
+        }
+        button:hover { background-color: #c5a059; color: #fff; }
+        .toggle-link { text-align: center; margin-top: 15px; font-size: 14px; cursor: pointer; color: #c5a059; }
+        .status-log { background: #0b0c10; padding: 10px; font-family: monospace; border-radius: 4px; color: #ff007f; min-height: 30px; margin-top: 10px; }
+    </style>
+</head>
+<body>
+
+    <div class="container">
+        <!-- AUTH INTERFACE -->
+        <div id="auth-box">
+            <h2 id="auth-title">Login to Elytopia</h2>
+            <input type="text" id="username" placeholder="Username">
+            <input type="password" id="password" placeholder="Password">
+            <button id="auth-btn" onclick="handleAuth()">Sign In</button>
+            <div id="toggle-auth" class="toggle-link" onclick="toggleAuthMode()">Need an account? Create one</div>
+        </div>
+
+        <!-- PLAY / BUILDER INTERFACE -->
+        <div id="game-box" class="hidden">
+            <h2>Welcome Back, <span id="display-user"></span>!</h2>
+            <p><strong>Builder Sandbox Mode:</strong> Click below to simulate laying down procedural building blocks.</p>
+            <button onclick="addBlock()">+ Add Simulated Block</button>
+            <button style="margin-top:10px; background:#c5a059; color:#fff;" onclick="saveMap()">Save Map Layout to Neon</button>
+            
+            <h3>Your Saved Maps:</h3>
+            <button onclick="loadUserMaps()" style="background:#333; color:#fff; font-size:12px; padding:5px;">Refresh Maps</button>
+            <div id="maps-list" style="margin-top:10px; font-size:14px;">No maps saved yet.</div>
+        </div>
+
+        <!-- REAL TIME ACTIVITY LOG -->
+        <div class="status-log" id="log-panel">System Initialized. Ready for database routing.</div>
+    </div>
+
+    <script>
+        let isLoginMode = true;
+        let currentUser = null;
+        let simulatedBlocks = [];
+
+        function setLog(text, isError = false) {
+            const log = document.getElementById('log-panel');
+            log.innerText = `> ${text}`;
+            log.style.color = isError ? '#ff3333' : '#45fcf1';
+        }
+
+        function toggleAuthMode() {
+            isLoginMode = !isLoginMode;
+            document.getElementById('auth-title').innerText = isLoginMode ? "Login to Elytopia" : "Create Account";
+            document.getElementById('auth-btn').innerText = isLoginMode ? "Sign In" : "Register";
+            document.getElementById('toggle-auth').innerText = isLoginMode ? "Need an account? Create one" : "Already have an account? Sign In";
+        }
+
+        async function handleAuth() {
+            const username = document.getElementById('username').value;
+            const password = document.getElementById('password').value;
+            const endpoint = isLoginMode ? '/api/auth/login' : '/api/auth/register';
+
+            setLog("Processing request...");
+            try {
+                const res = await fetch(endpoint, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ username, password })
+                });
+                const data = await res.json();
+
+                if (!res.ok) throw new Error(data.error || "Execution error");
+
+                setLog(data.message);
+                if (isLoginMode) {
+                    currentUser = data.user;
+                    launchDashboard();
+                } else {
+                    toggleAuthMode(); // Send them back to login page on structural registration success
+                }
+            } catch (err) {
+                setLog(err.message, true);
+            }
+        }
+
+        function launchDashboard() {
+            document.getElementById('auth-box').classList.add('hidden');
+            document.getElementById('game-box').classList.remove('hidden');
+            document.getElementById('display-user').innerText = currentUser.username;
+            loadUserMaps();
+        }
+
+        function addBlock() {
+            const randX = Math.floor(Math.random() * 20);
+            const randZ = Math.floor(Math.random() * 20);
+            simulatedBlocks.push({ type: "voxel_cube_grass", x: randX, y: 1, z: randZ });
+            setLog(`Placed simulated block at coordinate spatial points: [${randX}, 1, ${randZ}]. Total blocks: ${simulatedBlocks.length}`);
+        }
+
+        async function saveMap() {
+            if (simulatedBlocks.length === 0) return setLog("Cannot save an empty map layout!", true);
+            setLog("Pushing map array payload to Neon database...");
+
+            try {
+                const res = await fetch('/api/maps/save', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        mapName: `Map #${Math.floor(Math.random() * 900 + 100)}`,
+                        creatorId: currentUser.id,
+                        blockData: simulatedBlocks
+                    })
+                });
+                const data = await res.json();
+                setLog(data.message);
+                simulatedBlocks = []; // Flush active buffer
+                loadUserMaps();
+            } catch (err) {
+                setLog("Failed structural database mapping payload sync", true);
+            }
+        }
+
+        async function loadUserMaps() {
+            if (!currentUser) return;
+            try {
+                const res = await fetch(`/api/maps/user/${currentUser.id}`);
+                const maps = await res.json();
+                const list = document.getElementById('maps-list');
+                
+                if (maps.length === 0) {
+                    list.innerHTML = "No maps found inside Neon.";
+                    return;
+                }
+                
+                list.innerHTML = maps.map(m => `
+                    <div style="background:#0b0c10; padding:5px; margin:5px 0; border-left:2px solid #c5a059;">
+                        <strong>${m.name}</strong> (${m.block_data.length} Blocks Saved)
+                    </div>
+                `).join('');
+            } catch (err) {
+                console.error(err);
+            }
+        }
+    </script>
+</body>
+</html>
